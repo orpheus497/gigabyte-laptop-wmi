@@ -288,6 +288,10 @@ if ! dkms install "$NAME/$VERSION" --force; then
 	exit 1
 fi
 
+# eeepc_wmi would otherwise claim the hotkey event device
+install -D -m 644 gigabyte-laptop-blacklist.conf \
+	/etc/modprobe.d/gigabyte-laptop-blacklist.conf
+
 if [ "$AUTOLOAD" -eq 1 ]; then
 	echo "== Enabling autoload at boot =="
 	install -m 644 gigabyte-laptop.conf /etc/modules-load.d/gigabyte-laptop.conf

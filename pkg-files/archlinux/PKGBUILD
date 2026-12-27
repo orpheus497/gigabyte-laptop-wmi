@@ -27,4 +27,8 @@ package() {
   # which does not have to contain it.
   echo gigabyte_laptop | install -Dm644 /dev/stdin \
     "${pkgdir}/etc/modules-load.d/gigabyte-laptop.conf"
+
+  # eeepc_wmi would otherwise claim the hotkey event device
+  echo 'blacklist eeepc_wmi' | install -Dm644 /dev/stdin \
+    "${pkgdir}/usr/lib/modprobe.d/gigabyte-laptop-blacklist.conf"
 }

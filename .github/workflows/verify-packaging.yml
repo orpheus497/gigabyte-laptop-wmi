@@ -148,8 +148,8 @@ jobs:
           grep -q '@PKGVER@' dkms.conf && { echo "substitution failed"; exit 1; }
           mkdir -p ~/rpmbuild/SOURCES ~/rpmbuild/SPECS
           tar -czf ~/rpmbuild/SOURCES/driver.tar.gz \
-              Makefile gigabyte-laptop.c dkms.conf gigabyte-laptop.conf
-          cp gigabyte-laptop.conf ~/rpmbuild/SOURCES/
+              Makefile gigabyte-laptop.c dkms.conf gigabyte-laptop.conf gigabyte-laptop-blacklist.conf
+          cp gigabyte-laptop.conf gigabyte-laptop-blacklist.conf ~/rpmbuild/SOURCES/
           # The specs have to live in %{_specdir}, not just be passed by path.
           # %{?akmod_install} -- the only thing the kmod spec's %install runs in
           # akmod mode -- shells out to `rpmbuild -bs %{_specdir}/<name>.spec` to
@@ -182,6 +182,7 @@ jobs:
           test -f "/usr/src/gigabyte-laptop-${VER}/gigabyte-laptop.c"
           test -f "/usr/src/gigabyte-laptop-${VER}/dkms.conf"
           test -f /etc/modules-load.d/gigabyte-laptop.conf
+          test -f /usr/lib/modprobe.d/gigabyte-laptop-blacklist.conf
           grep -q "PACKAGE_VERSION=\"${VER}\"" "/usr/src/gigabyte-laptop-${VER}/dkms.conf"
           dkms status -m gigabyte-laptop | tee /tmp/dkms.status
           grep -q gigabyte-laptop /tmp/dkms.status
@@ -436,6 +437,7 @@ jobs:
           # kernel, which in a container is the host's. A non-zero exit here
           # would be a real regression in that contract, so no `|| true`.
           test -f /etc/modules-load.d/gigabyte-laptop.conf
+          test -f /usr/lib/modprobe.d/gigabyte-laptop-blacklist.conf
           dkms status -m gigabyte-laptop | tee /tmp/dkms.status
           grep -q gigabyte-laptop /tmp/dkms.status
 
@@ -624,7 +626,7 @@ jobs:
           # --skipchecksums is needed only because a locally built tarball can
           # never match a published sum.
           tar -czf /tmp/build/driver.tar.gz \
-            Makefile gigabyte-laptop.c dkms.conf gigabyte-laptop.conf
+            Makefile gigabyte-laptop.c dkms.conf gigabyte-laptop.conf gigabyte-laptop-blacklist.conf
           chown builder:builder /tmp/build/driver.tar.gz
           tar -tzf /tmp/build/driver.tar.gz | sed -e 's/^/  staged: /'
 
@@ -660,7 +662,8 @@ jobs:
           for f in "usr/src/gigabyte-laptop-${VER}/Makefile" \
                    "usr/src/gigabyte-laptop-${VER}/gigabyte-laptop.c" \
                    "usr/src/gigabyte-laptop-${VER}/dkms.conf" \
-                   "etc/modules-load.d/gigabyte-laptop.conf"; do
+                   "etc/modules-load.d/gigabyte-laptop.conf" \
+                   "usr/lib/modprobe.d/gigabyte-laptop-blacklist.conf"; do
             grep -qx "$f" /tmp/build/contents \
               || { echo "::error::the package does not contain $f"; exit 1; }
           done
@@ -748,6 +751,7 @@ jobs:
           cd /tmp/build
           pacman -U --noconfirm "$PKG"
           test -f /etc/modules-load.d/gigabyte-laptop.conf
+          test -f /usr/lib/modprobe.d/gigabyte-laptop-blacklist.conf
           # This package carries NO install scriptlet -- there is no .install
           # file in pkg-files/archlinux at all, where the .deb has postinst and
           # the RPMs have %post. On Arch that is correct, because the dkms

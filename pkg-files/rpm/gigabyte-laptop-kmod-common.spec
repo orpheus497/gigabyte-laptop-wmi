@@ -8,6 +8,7 @@ License:        GPL
 URL:            https://github.com/tangalbert919/gigabyte-laptop-wmi
 
 Source0:        gigabyte-laptop.conf
+Source1:        gigabyte-laptop-blacklist.conf
 
 Requires:       gigabyte-laptop-kmod = %{?epoch:%{epoch}:}%{version}
 Provides:       gigabyte-laptop-kmod-common = %{?epoch:%{epoch}:}%{version}
@@ -26,9 +27,11 @@ Common package for gigabyte-laptop drivers. Mostly empty.
 
 %install
 install -p -m 0644 -D %{SOURCE0} %{buildroot}%{_sysconfdir}/modules-load.d/gigabyte-laptop.conf
+install -p -m 0644 -D %{SOURCE1} %{buildroot}%{_prefix}/lib/modprobe.d/gigabyte-laptop-blacklist.conf
 
 %files
 %{_sysconfdir}/modules-load.d/gigabyte-laptop.conf
+%{_prefix}/lib/modprobe.d/gigabyte-laptop-blacklist.conf
 
 %changelog
 * Thu Oct 22 2026 Albert Tang <tangalbert919@yahoo.com> - 0.2.0-2

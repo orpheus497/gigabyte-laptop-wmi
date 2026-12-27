@@ -21,6 +21,7 @@ URL:            https://github.com/tangalbert919/gigabyte-laptop-wmi
 # from a checkout (CI's route, or scripts/install-dkms.sh).
 Source0:        https://github.com/tangalbert919/gigabyte-laptop-wmi/releases/download/%{version}/driver.tar.gz
 Source1:        gigabyte-laptop.conf
+Source2:        gigabyte-laptop-blacklist.conf
 BuildRoot:      %{_tmppath}/%{name}-%{version}-%{release}-root-%(%{__id_u} -n)
 BuildArch:      noarch
 
@@ -54,6 +55,8 @@ cp -rf ${RPM_BUILD_DIR}/%{name}-%{version} $RPM_BUILD_ROOT/usr/src/
 mv $RPM_BUILD_ROOT/usr/src/%{name}-%{version} $RPM_BUILD_ROOT/usr/src/%{module}-%{version}
 # No modalias on this module, so modules-load.d is the only thing that loads it
 install -p -m 0644 -D %{SOURCE1} $RPM_BUILD_ROOT%{_sysconfdir}/modules-load.d/gigabyte-laptop.conf
+# eeepc_wmi would otherwise claim the hotkey event device
+install -p -m 0644 -D %{SOURCE2} $RPM_BUILD_ROOT%{_prefix}/lib/modprobe.d/gigabyte-laptop-blacklist.conf
 
 %clean
 rm -rf $RPM_BUILD_ROOT
@@ -61,6 +64,7 @@ rm -rf $RPM_BUILD_ROOT
 %files
 /usr/src/%{module}-%{version}
 %{_sysconfdir}/modules-load.d/gigabyte-laptop.conf
+%{_prefix}/lib/modprobe.d/gigabyte-laptop-blacklist.conf
 
 %post
 # Drop any other version this module is still registered under. %preun cannot:
