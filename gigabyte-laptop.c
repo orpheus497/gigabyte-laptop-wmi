@@ -1503,6 +1503,9 @@ static ssize_t gpu_boost_store(struct device *dev, struct device_attribute *attr
 			pr_info("dGPU restore requested\n");
 	}
 
+	// set_perf_mode() writes the same firmware field and the same cache
+	guard(mutex)(&gigabyte->power_lock);
+
 	ret = gigabyte_laptop_set_devstate(GPU_QBOOST, mode, &output);
 	if (ret)
 		return ret;
@@ -1534,7 +1537,15 @@ static ssize_t perf_mode_show(struct device *dev, struct device_attribute *attr,
 	return sysfs_emit(buf, "%d\n", gigabyte->perf_mode);
 }
 
-/* Caller holds power_lock. */
+/*
+ * WMBD Case (0xED) does more than pick a tier. On the GA65TH firmware every
+ * mode also writes the two fields the other GPU power nodes control: NPCF.ACBT
+ * goes to 0 for eco and to the tier's boost for the rest, and NPCF.DBAC goes
+ * to 0, which switches dynamic boost back on. Update both cached values here,
+ * or gpu_boost and dynamic_boost keep reporting a state the write just undid.
+ *
+ * Caller holds power_lock.
+ */
 static int set_perf_mode(struct gigabyte_laptop_wmi *gigabyte, int mode)
 {
 	int ret, output;
@@ -1544,6 +1555,8 @@ static int set_perf_mode(struct gigabyte_laptop_wmi *gigabyte, int mode)
 		return ret;
 
 	gigabyte->perf_mode = mode;
+	gigabyte->gpu_boost = mode > 0;
+	gigabyte->dynamic_boost = 1;
 	return 0;
 }
 
@@ -1684,11 +1697,15 @@ static ssize_t dynamic_boost_store(struct device *dev, struct device_attribute *
 		return -EINVAL;
 	}
 
+	gigabyte = dev_get_drvdata(dev);
+
+	// set_perf_mode() writes the same firmware field and the same cache
+	guard(mutex)(&gigabyte->power_lock);
+
 	ret = gigabyte_laptop_set_devstate(DYN_BOOST, enable, &output);
 	if (ret)
 		return ret;
 
-	gigabyte = dev_get_drvdata(dev);
 	gigabyte->dynamic_boost = enable;
 	return count;
 }
@@ -2289,10 +2306,10 @@ static int check_sku(const char *dmi_sku, const char *end) {
 /* Platform profile ***************************************/
 
 /*
- * Profiles select a fan policy, not a GPU power budget. The budget was the
- * original plan, but this firmware's TGP path is unreachable: nvidia-powerd
- * cannot read the SBIOS power-limit table, so the NPCF values perf_mode writes
- * are never applied. Fan policy is entirely within the EC and works.
+ * Profiles select a fan policy and, on Gigabyte Gaming firmware, a GPU power
+ * tier. The fan half is entirely within the EC. The GPU half goes through
+ * nvidia-powerd and takes effect on mains only; see
+ * gigabyte_laptop_profile_to_perf_mode() below.
  *
  * tuned already asks for these three names, so the desktop drives them with no
  * further configuration.

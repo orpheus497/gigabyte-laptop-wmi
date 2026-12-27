@@ -29,7 +29,7 @@ Everything here is verified from the live machine, not assumed.
 | CPU | AMD Ryzen 7 170, 8C/16T, `amd-pstate-epp` |
 | APU silicon | **Rembrandt** (Zen 3+). Host bridge `1022:14b5` = `AMD_CPU_ID_RMB`, `Rembrandt Data Fabric`, `Rembrandt [Radeon 680M]` `1002:1681`. "Ryzen 7 170" is rebranded Rembrandt, not new silicon. |
 | GPU | NVIDIA `GB207M [RTX 5050 Max-Q / Mobile]` `10de:2d98` + amdgpu iGPU |
-| OS | Fedora 44, kernel 7.2.11-200.fc44.x86_64 |
+| OS | Fedora 44, kernel 7.2.11-200.fc44.x86_64 as last read on the machine. Fedora 44 has since moved to the 7.3 series; see "Kernel, NVIDIA and AMD sync check" |
 | Secure Boot | **enabled**, lockdown = `integrity` |
 
 ### Model line — read this before applying anything found online
@@ -794,7 +794,7 @@ Asymmetries that matter:
 | `0xED` | `perf_mode` | **WMBD only — write-only.** No WMBC case, so the mode in effect cannot be read back. |
 | `0xE7` | `dynamic_boost` | WMBD writes, WMBC returns `NPCF.DBAC`. Writing `0` sets `DBAC = 1`, so **DBAC is already in the node's sense** — invert on write only, never on read. |
 | `0x7D` | `fan_turbo` | WMBD writes and WMBC reads `EC0.TFAN`. Confirms `0x7D` is a plain EC bit, consistent with it not holding the fans on its own. |
-| `0x51` | `gpu_boost` | **WMBD only — write-only.** `gpu_boost` reports the last written value, 0 after a cold boot. |
+| `0x51` | `gpu_boost` | **WMBD only — write-only.** `gpu_boost` reports the last written value, 0 until the first write after a load. Every `0xED` write also sets `ACBT`, so `set_perf_mode()` updates this cache and the `dynamic_boost` one. |
 | `0x6D`/`0x6E` | `battery_cycle` | Absent from both. Reads return the echoed argument, i.e. `0`, not an error. The real cycle count is at `BAT1/cycle_count` — see "The four nodes that read nothing". |
 
 ~~One caveat on `dynamic_boost` that the firmware cannot settle:~~ **SETTLED
@@ -1439,6 +1439,10 @@ So the minimum set the handler must expose is `low-power` (or `quiet`),
 `balanced`, `performance`. The moment the driver registers, the existing `tuned`
 setup starts driving it with no further configuration — **verified on
 hardware**, see "Step 3: profiles over fan policy".
+
+> **Superseded 29 Oct 2026 — it drives both.** Profiles select a fan mode and a
+> GPU tier, and the GPU half works on mains (row 16). The paragraph below is
+> the state before that.
 
 What it drives is **fan policy**, not GPU TGP. This paragraph originally read
 "a 1:1 fit with `perf_mode` 0/1/2 … starts switching GPU TGP", which was the
@@ -2390,6 +2394,48 @@ regress `fan_pwm`, hwmon PWM channels, `light_sensor`, `power_on_time`,
 the Debian/RPM packaging.
 
 **Cherry-pick features from `a16/master`. Do not merge it.**
+
+### Kernel, NVIDIA and AMD sync check — 28 Dec 2026
+
+Read from source and compiled off the machine. **Nothing here was run on the
+laptop.**
+
+| Checked against | Result |
+|---|---|
+| Linux 7.3.11 and 7.4 | `gigabyte-laptop.c` compiles with `W=1 -Werror` against both. Every interface it uses is still there. |
+| WMI | 7.4 marks `wmi_has_guid()` and `wmi_evaluate_method()` deprecated. Both still work. The replacement is the `wmidev_*` calls from a `wmi_driver`, which would restructure all firmware access and needs the hardware to test. Not done. |
+| `amd-pstate` | 7.3 removed `/sys/devices/system/cpu/amd_pstate/dynamic_epp` and `amd_dynamic_epp=`. Dynamic EPP is now set per CPU by writing `dynamic` to `cpufreq/energy_performance_preference`. While on, each policy registers an `amd-pstate-epp-cpuN` profile handler with no `quiet`, so the aggregate loses `quiet`. |
+| `amd_pmf` | 7.4 still refuses `AMDI0100` without `force_load`, so the finding that it stays unbound by default holds. |
+| NVIDIA 620.85.02 README | Dynamic Boost supports Rembrandt and this GPU generation, and still works by writing `scaling_max_freq`. |
+
+The kernel sources are `drivers/cpufreq/amd-pstate.c`,
+`drivers/platform/x86/amd/pmf/core.c`, `drivers/platform/wmi/core.c` and
+`Documentation/admin-guide/pm/amd-pstate.rst` ("Dynamic energy performance
+profile").
+
+**One driver bug came out of it.** WMBD Case (0xED) writes `NPCF.ACBT` and
+`NPCF.DBAC` as well as the tier, so any profile switch overwrote `gpu_boost` and
+`dynamic_boost` in firmware while both nodes went on reporting the old value.
+`set_perf_mode()` now updates both, and both stores take `power_lock`. Verify on
+the laptop, on mains with `power_preset` at `auto`:
+
+```sh
+S=/sys/devices/platform/gigabyte_laptop
+echo 2 | sudo tee $S/perf_mode; echo 0 | sudo tee $S/gpu_boost $S/dynamic_boost
+echo 1 | sudo tee $S/perf_mode; cat $S/gpu_boost $S/dynamic_boost   # expect 1 and 1
+echo 0xE7 | sudo tee $S/debug_method >/dev/null; sudo cat $S/debug_method  # DBAC: expect 0
+echo auto | sudo tee $S/power_preset
+```
+
+### Upstream after `d184209` — audited 28 Dec 2026
+
+`upstream/master` is **`0fe01a8`**, three commits further. None is needed here:
+
+| Commit | Verdict |
+|---|---|
+| `2d9fab5` clear fixed/auto when going to custom | already fixed here in `set_fan_mode()` |
+| `3e96a82` detect fan count before hwmon registration | already here as `gigabyte_laptop_detect_fan_count()` |
+| `0fe01a8` report `pwm_enable` 1 for firmware modes, 2 for custom | not taken: the hwmon ABI gives 1 to manual and 2+ to automatic, which is what this driver reports |
 
 ### What upstream has added since the fork point — audited 15 Nov 2026
 
@@ -6014,6 +6060,10 @@ shut:
 | `perf_mode` → NPCF → `nvidia-powerd` | daemon cannot initialise; SBIOS withholds the power-limit table |
 | `nvidia-smi -pl` | refused, "not supported in current scope" |
 
+> **True on battery only.** Everything from here to the next heading was written
+> before the mains measurement. On AC, `perf_mode` sets 50/60/70 W and Dynamic
+> Boost arbitrates above it.
+
 **GPU TGP and dynamic boost — "D3" and "D4" in an earlier numbering this file
 never defined — are closed as blocked by firmware, not by this driver.** The WMI
 write lands, the AML executes, the notify arrives; the consumer above us is
@@ -6960,8 +7010,10 @@ run, and it is the only route to the direction question that does not go through
   as a later option if Step 6 needs GiMate traffic captured. Until then, RGB
   work means blind-probing report `0x0B`, where GigaMate's firmware-hang
   warning applies.
-- CPU power management is out of scope. `amd-pstate-epp` with `dynamic_epp` and
-  `prefcore` already works; this driver must not touch it. ~~The gap is GPU TGP
+- CPU power management is out of scope. `amd-pstate-epp` with `prefcore` already
+  works; this driver must not touch it. ~~`dynamic_epp`~~ **The global
+  `dynamic_epp` switch is gone from Linux 7.3**; see "Kernel, NVIDIA and AMD
+  sync check". ~~The gap is GPU TGP
   and fan policy.~~ **Both of those closed**: fan policy shipped as the
   `platform_profile` handler plus the `fan_preset` ring, and ~~GPU TGP is
   firmware-blocked~~ **GPU TGP works on mains through `perf_mode`, 50/60/70 W —

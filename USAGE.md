@@ -774,11 +774,13 @@ card idles, and the readings taken on this machine before it had anything to do
 were repeatable to the watt. `tests/test-gpu-power.sh` does this sampling
 itself.
 
-**On battery it does nothing**, and that half is genuinely blocked below this
-driver. `nvidia-powerd` reports `DC power limits table is not supported` and
+**On battery it did nothing when measured on NVIDIA driver 615.78.08**, and
+that half is blocked below this driver. `nvidia-powerd` reported
+`DC power limits table is not supported` and
 `Client (presumably SBIOS) has requested to disable Dynamic Boost DC
 controller` — the firmware withholds the battery power-limit table, so there
-is nothing for the daemon to apply. Check with
+is nothing for the daemon to apply. After an NVIDIA driver or BIOS update,
+check whether those two lines are still there with
 `journalctl -u nvidia-powerd -b | head`. `nvidia-smi -pl` is refused in both
 cases, because the platform owns the power limit on laptop GPUs; that is
 normal and is why this node exists.
@@ -898,9 +900,14 @@ reports what is actually in effect. In practice the desktop applies a profile
 within a fraction of a second of boot, so the tier is set and accurate almost
 immediately.
 
-`gpu_boost` is a separate axis and is left alone by profiles. It zeroes or
-restores the boost headroom on top of whichever tier is selected — see GPU
-boost above.
+`gpu_boost` zeroes or restores the boost headroom on top of whichever tier is
+selected — see GPU boost above. **Selecting a tier sets it again.** The firmware
+writes the same field for every `perf_mode`: off for eco, on for the other two.
+It also switches `dynamic_boost` back on. So a profile switch, a `power_preset`
+write or a `perf_mode` write undoes an earlier `gpu_boost` or `dynamic_boost`
+setting, and both nodes report the new value. To keep one of them off, write it
+after the tier. This is read from the firmware's own code; the values were not
+probed on hardware.
 
 **Example:** To switch to boost mode:
 
@@ -949,6 +956,16 @@ for i in $(seq 60); do
 	sleep 1
 done | sort | uniq -c
 # several values = boost is arbitrating; one value = it is not
+```
+
+**Dynamic Boost also moves the CPU's frequency cap.** NVIDIA's driver README
+says `nvidia-powerd` works by updating each CPU's `scaling_max_freq`
+([Dynamic Boost on Linux](https://download.nvidia.com/XFree86/Linux-x86_64/620.85.02/README/dynamicboost.html)).
+If the CPU stays slow after a GPU load ends, compare the cap with the hardware
+maximum:
+
+```sh
+cd /sys/devices/system/cpu/cpu0/cpufreq && grep . scaling_max_freq cpuinfo_max_freq
 ```
 
 **Node:** `/sys/devices/platform/gigabyte_laptop/dynamic_boost`
@@ -1065,14 +1082,18 @@ only reliable signal here.
 ## Power profiles
 
 The driver registers a `platform_profile` handler, so the desktop's power
-profile selector drives the fan policy:
+profile selector drives the fan policy and, on Gigabyte Gaming models, the GPU
+power tier:
 
-| Profile | Fan mode |
-|---|---|
-| `low-power` | silent |
-| `quiet` | silent |
-| `balanced` | silent |
-| `performance` | normal |
+| Profile | Fan mode | GPU tier |
+|---|---|---|
+| `low-power` | silent | 50 W |
+| `quiet` | silent | 50 W |
+| `balanced` | silent | 60 W |
+| `performance` | normal | 70 W |
+
+The GPU tier applies while `power_preset` is `auto`, and only on mains — see
+GPU power preset above.
 
 The mapping is one notch quieter than the obvious one, because the embedded
 controller's normal and gaming curves both ramp the fans hard. Power saver and
@@ -1100,16 +1121,38 @@ The first is the aggregate the ACPI core maintains, and is what `tuned` and
 power-profiles-daemon write. It is the stable path; prefer it.
 
 The class directory holds one entry per registered handler, numbered in
-registration order, so the index is not fixed — `amd_pmf` registers a second
-one named `amd-pmf` on machines where it binds. Find this driver's by name
-rather than assuming index 0:
+registration order, so the index is not fixed. Two AMD drivers in the kernel can
+add their own:
+
+- **`amd-pmf`:** from `amd_pmf`, on machines where it binds.
+- **`amd-pstate-epp-cpuN`:** from `amd-pstate`, one per CPU frequency policy,
+  while that policy's energy preference is dynamic.
+
+Find this driver's by name rather than assuming index 0:
 
 ```sh
 grep -l '^gigabyte_laptop$' /sys/class/platform-profile/*/name
 ```
 
 When more than one handler is registered, the aggregate is the intersection of
-their choices and reads `custom` when they disagree.
+their choices and reads `custom` when they disagree. The `amd-pstate` handlers
+offer `low-power`, `balanced` and `performance` but not `quiet`, so `quiet`
+disappears from the aggregate while they are registered.
+
+How the `amd-pstate` handlers are switched on changed in Linux 7.3, and they are
+off by default either way:
+
+| Kernel | Switch |
+|---|---|
+| 7.1 and 7.2 | `/sys/devices/system/cpu/amd_pstate/dynamic_epp`, or `amd_dynamic_epp=` at boot |
+| 7.3 and later | write `dynamic` to `/sys/devices/system/cpu/cpuN/cpufreq/energy_performance_preference` |
+
+From 7.3 the global switch and the boot parameter are gone. To see what is
+registered and what each handler is set to:
+
+```sh
+cd /sys/class/platform-profile && grep . */name */profile */choices
+```
 
 **Example:** To switch to the performance fan policy:
 

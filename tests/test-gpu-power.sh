@@ -19,7 +19,7 @@
 #
 # Usage: sudo bash tests/test-gpu-power.sh
 #
-# Restores perf_mode, gpu_boost, power_preset and the platform profile on every
+# Restores gpu_boost, dynamic_boost, the presets and the platform profile on every
 # exit path, including Ctrl-C.
 #
 # IT IS SLOW, around 8 minutes, and that is deliberate. Every reading samples
@@ -113,8 +113,9 @@ PROFILE_WAS=$(cat "$PROFILE")
 # The aggregate is the intersection of every registered handler's choices and
 # reads "custom" when they disagree. Writing it then cannot restore the
 # per-handler state this script found, so refuse rather than leave the machine
-# somewhere it did not start. Reachable once amd_pmf binds and registers a
-# second handler.
+# somewhere it did not start. Two in-tree AMD drivers can register another
+# handler: amd_pmf where it binds, and amd-pstate while a CPU's
+# energy_performance_preference is set to "dynamic".
 if [ "$PROFILE_WAS" = custom ]; then
 	echo "Registered platform_profile handlers:" >&2
 	for n in /sys/class/platform-profile/*/name; do
@@ -124,11 +125,15 @@ if [ "$PROFILE_WAS" = custom ]; then
 	die "
 the aggregate profile reads 'custom', meaning two or more handlers disagree.
 Restoring it afterwards would be impossible, so this refuses to start. Set the
-handlers to agree first, or unbind the second one."
+handlers to agree first, or remove the others: an amd-pstate-epp-cpuN handler
+goes away when that CPU's energy_performance_preference is set to anything but
+dynamic (on kernels before 7.3, turn off amd_pstate/dynamic_epp instead)."
 fi
 
 PRESET_WAS=$(cat "$P/power_preset")
+PERF_WAS=$(cat "$P/perf_mode")
 BOOST_WAS=$(cat "$P/gpu_boost")
+DYN_WAS=$(cat "$P/dynamic_boost")
 FAN_PRESET_WAS=$(cat "$P/fan_preset")
 FAN_MODE_AT_START=$(cat "$P/fan_mode")
 
@@ -162,10 +167,19 @@ put_back() {   # put_back <value> <path> <label>
 restore() {
 	[ "$restored" -eq 1 ] && return
 	restored=1
-	put_back "$BOOST_WAS"      "$P/gpu_boost"    gpu_boost
 	put_back "$PRESET_WAS"     "$P/power_preset" power_preset
 	put_back "$FAN_PRESET_WAS" "$P/fan_preset"   fan_preset
 	put_back "$PROFILE_WAS"    "$PROFILE"        platform_profile
+	# After the preset and the profile: both write perf_mode, and every
+	# perf_mode write sets both boost fields again.
+	#
+	# Two zeros are either the eco tier, which switches gpu_boost off by
+	# itself, or a driver that has written no tier since it loaded and so
+	# does not know. Writing 0 back is redundant in the first case and turns
+	# boost off in the second, so leave it alone.
+	[ "$PERF_WAS$BOOST_WAS" = 00 ] ||
+		put_back "$BOOST_WAS"  "$P/gpu_boost"    gpu_boost
+	put_back "$DYN_WAS"        "$P/dynamic_boost" dynamic_boost
 	sleep "$SETTLE"
 
 	# Write fan_mode back ONLY for a custom mode (3+), and never for 0-2.
