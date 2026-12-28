@@ -2426,7 +2426,7 @@ laptop.**
 | Checked against | Result |
 |---|---|
 | Linux 7.3.11 and 7.4 | `gigabyte-laptop.c` compiles with `W=1 -Werror` against both. Every interface it uses is still there. |
-| WMI | `wmi_evaluate_method()` was already marked deprecated in 7.2. 7.4 marks `wmi_has_guid()` deprecated too. Both still work. `wmidev_evaluate_method()` is deprecated too, so the calls to move to are `wmidev_invoke_method()` for WMBC and WMBD cases that return a value, `wmidev_invoke_procedure()` for ones that return nothing, and `wmidev_exists()` (new in 7.4) for the GUID check. The first two need a `struct wmi_device` from a bound `wmi_driver`, which would restructure all firmware access and needs the hardware to test. Not done. |
+| WMI | Three deprecated calls in use, all still working: `wmi_evaluate_method()`, `wmi_has_guid()` (7.4) and `.notify` (7.0). **`KERNEL.md` has the full list, the replacements and what each kernel needs.** The swap is not a line-for-line change: `wmidev_invoke_method()` turns an INTEGER reply into a four-byte buffer, which breaks `gigabyte_laptop_method_implemented()`. Not done. |
 | `amd-pstate` | 7.3 removed `/sys/devices/system/cpu/amd_pstate/dynamic_epp` and `amd_dynamic_epp=`. Dynamic EPP is now set per CPU by writing `dynamic` to `cpufreq/energy_performance_preference`. While on, each policy registers an `amd-pstate-epp-cpuN` profile handler with no `quiet`, so the aggregate loses `quiet`. |
 | `amd_pmf` | 7.4 still refuses `AMDI0100` without `force_load`, so the finding that it stays unbound by default holds. |
 | NVIDIA 620.85.02 README | Dynamic Boost supports Rembrandt and this GPU generation, and still works by writing `scaling_max_freq`. |

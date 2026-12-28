@@ -36,3 +36,6 @@ The following models are not supported:
 Refer to [INSTALL.md](INSTALL.md) and [USAGE.md](USAGE.md). You can also check
 the [wiki](https://github.com/tangalbert919/gigabyte-laptop-wmi/wiki) on how to
 install and use this kernel driver.
+
+[KERNEL.md](KERNEL.md) lists which kernel versions the driver supports and which
+kernel calls it uses that are due to change.
