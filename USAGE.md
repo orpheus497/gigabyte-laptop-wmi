@@ -25,10 +25,6 @@ Aero/AORUS laptops currently support six fan modes. They are implemented in the 
 
 The last two modes will enable custom mode automatically, as they are considered "custom modes". Custom mode will be automatically disabled if the first three modes are enabled.
 
-On Gigabyte Gaming (2025+) models the driver refuses auto mode (4) while
-`fan_custom_speed` is 100 or more, and refuses such a speed while auto mode is
-on. A target of 100 stopped both fans on a GAMING A16.
-
 **Node:** `/sys/devices/platform/gigabyte_laptop/fan_mode`
 
 **Example:** To switch to gaming fan mode:
@@ -246,9 +242,7 @@ lid device — mapping it here would duplicate an event you have already had.
 
 Aero/AORUS laptops support setting a custom fan speed. However, this only takes effect if either auto or fixed mode is enabled.
 
-The accepted range is 0-229, where 229 is full speed. Older controllers read
-anything above it as 0 and stop the fans. Gigabyte Gaming (2025+) models accept
-0-255 outside auto mode. Versions before 0.2.0 require fulfilling the following conditions:
+As of version 0.2.0, the accepted range is 0-255. Earlier versions require fulfilling the following conditions:
 
 - The number between 25 and 100.
 - The number is divisible by 5.
@@ -260,7 +254,7 @@ speed on Gigabyte Gaming (2025+) firmware**; see the caution below before
 using either.
 
 ```sh
-# Version 0.2.0+          about the midpoint of the range
+# Version 0.2.0+          midpoint of the 0-255 range upstream documents
 echo '128' | sudo tee /sys/devices/platform/gigabyte_laptop/fan_custom_speed
 # Before version 0.2.0    midpoint of the older 0-100 range
 echo '50'  | sudo tee /sys/devices/platform/gigabyte_laptop/fan_custom_speed

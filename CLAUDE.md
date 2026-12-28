@@ -2415,13 +2415,17 @@ profile").
 
 **Changes from the bug reports read the same day:**
 
-| Report | Change |
+| Finding | Change |
 |---|---|
 | Mainline after 7.4 renames `devm_battery_hook_register()` to `devm_acpi_battery_hook_register()` | mapped by kernel version from 7.5. Compiles against mainline with its version set to 7.5; a tree that has the rename but still says 7.4 fails. |
-| Upstream #44, #46, #47: a duty of 230-255 stops the fans on older models | capped at `FAN_DUTY_MAX` in `fan_custom_speed` and `fan_curve_data`, except on `gaming_family` |
-| Step 4 here, and 0 RPM in mode 4 reported on an AERO X16 (#22) | `gaming_family` refuses `fan_mode` 4 with a duty of 100 or more |
-| `fan_curve_index` and `fan_curve_data` ran without `fan_lock` | both take it |
-| `eeepc_wmi` can bind the hotkey event device first | the packages install a blacklist |
+
+Four more changes went in with it and were taken out again on 28 Dec 2026: a
+229 duty cap for other models, `fan_lock` around the fan curve stores, an
+`eeepc_wmi` blacklist, and a refusal of `fan_mode` 4 at a duty of 100 or more.
+The first two change nothing on a `GA65TH`, and the blacklist guards against
+something that cannot happen here (see the `eeepc_wmi` entry under Hazards).
+`fan_mode` 4 is unchanged: the fan stop at 100 was seen once, with no
+temperature recorded, on a machine that stops its fans at idle by itself.
 
 **Row 15 (D3cold) needs a retest.** A KWin developer says its open files do not
 keep the GPU awake and that `nvidia-smi` does (KDE bug 521914, comment 1). The
@@ -3234,10 +3238,17 @@ Install via DKMS, which signs automatically with the already-enrolled key:
   **This was listed as pending Phase 3 hygiene and is in fact complete** — it
   was done back when the hotkey handler was being debugged, because ownership
   of the GUID is what made the absent `GBT0005` notifies a real negative rather
-  than a lost race. **Every package now installs `blacklist eeepc_wmi`** as
-  `gigabyte-laptop-blacklist.conf`, in `/usr/lib/modprobe.d`, and
-  `scripts/install-dkms.sh` puts it in `/etc/modprobe.d`. `asus_wmi` is not in
-  it: it has no alias for this GUID and only loads because `eeepc_wmi` needs it.
+  than a lost race. It is **machine state, not repo state**: nothing in the
+  driver or the packaging installs that file.
+
+  **It was never needed for the hotkeys, checked 28 Dec 2026 against the
+  7.2-7.4 source.** `eeepc_wmi` is not a `wmi_driver` and does not bind this
+  device. Loading it runs `asus_wmi_probe()`, which returns `-ENODEV` straight
+  after `ASUS Management GUID not found`, before `asus_wmi_add()` calls
+  `wmi_install_notify_handler()`. This firmware's `_WDG` has no ASUS management
+  GUID, so the module always fails to load here and never holds the event GUID.
+  The blacklist saves one failed load and one log line. Later notes in this file
+  about `eeepc_wmi` winning the device are superseded by this.
 - ~~**Kernel cmdline leftovers, and `acpi_osi=Linux` is now implicated.**~~
   **Removed, and the `acpi_osi` theory was disproven.**
   `acpi_osi=Linux acpi_enforce_resources=lax` were both leftovers from the

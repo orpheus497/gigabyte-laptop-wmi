@@ -839,24 +839,6 @@ static int end_fan_turbo(struct gigabyte_laptop_wmi *gigabyte)
 	return 0;
 }
 
-/*
- * Gigabyte Gaming controllers take a duty in percent, and method 0x70 with a
- * target of 100 stopped both fans on a GAMING A16.
- */
-static bool auto_mode_stops_fans(struct gigabyte_laptop_wmi *gigabyte, u32 speed)
-{
-	return gigabyte->gaming_family && speed >= EC_DUTY_MAX;
-}
-
-/*
- * Older controllers read a duty above FAN_DUTY_MAX as 0 and stop the fans.
- * The Gaming ones do not act on the number, so they keep the wider range.
- */
-static u32 fan_duty_limit(struct gigabyte_laptop_wmi *gigabyte)
-{
-	return gigabyte->gaming_family ? U8_MAX : FAN_DUTY_MAX;
-}
-
 static ssize_t fan_mode_show(struct device *dev, struct device_attribute *attr, char *buf)
 {
 	struct gigabyte_laptop_wmi *gigabyte = dev_get_drvdata(dev);
@@ -886,16 +868,6 @@ static ssize_t fan_mode_store(struct device *dev, struct device_attribute *attr,
 
 	gigabyte = dev_get_drvdata(dev);
 	guard(mutex)(&gigabyte->fan_lock);
-
-	/*
-	 * Ending turbo puts its saved duty back, so that is the one mode 4
-	 * would hand to the controller.
-	 */
-	if (fan_mode == 4 && auto_mode_stops_fans(gigabyte, gigabyte->fan_turbo ?
-			gigabyte->fan_turbo_saved_speed : gigabyte->fan_custom_speed)) {
-		pr_err("Fan mode 4 needs fan_custom_speed below %d\n", EC_DUTY_MAX);
-		return -EINVAL;
-	}
 
 	/*
 	 * A direct write is as deliberate as a Mode key press, so the preset
@@ -1041,21 +1013,14 @@ static ssize_t fan_custom_speed_store(struct device *dev, struct device_attribut
 	if (ret)
 		return ret;
 
-	gigabyte = dev_get_drvdata(dev);
-	if (speed > fan_duty_limit(gigabyte)) {
+	// The node's range is 0-255, as upstream documents it
+	if (speed > 255) {
 		pr_err("Invalid fan speed\n");
 		return -EINVAL;
 	}
 
+	gigabyte = dev_get_drvdata(dev);
 	guard(mutex)(&gigabyte->fan_lock);
-
-	// Under turbo the duty takes effect in the mode turbo returns to
-	if ((gigabyte->fan_turbo ? gigabyte->fan_turbo_saved_mode :
-			gigabyte->fan_mode) == 4 &&
-			auto_mode_stops_fans(gigabyte, speed)) {
-		pr_err("Fan mode 4 needs fan_custom_speed below %d\n", EC_DUTY_MAX);
-		return -EINVAL;
-	}
 
 	ret = set_fan_custom_speed(gigabyte, speed);
 	if (ret)
@@ -1868,7 +1833,6 @@ static ssize_t fan_curve_index_store(struct device *dev, struct device_attribute
 	}
 
 	gigabyte = dev_get_drvdata(dev);
-	guard(mutex)(&gigabyte->fan_lock);
 	gigabyte->fan_curve_index = index;
 	return count;
 }
@@ -1894,14 +1858,6 @@ static ssize_t fan_curve_data_store(struct device *dev, struct device_attribute 
 		return ret;
 
 	gigabyte = dev_get_drvdata(dev);
-	if (data >> 8 > fan_duty_limit(gigabyte)) {
-		pr_err("Invalid fan speed\n");
-		return -EINVAL;
-	}
-
-	// The index must not move between the firmware write and the cache
-	guard(mutex)(&gigabyte->fan_lock);
-
 	// likely payload: speed, temp, index
 	//payload = gigabyte->fan_curve.speed[gigabyte->fan_curve_index] << 16 | gigabyte->fan_curve.temperature[gigabyte->fan_curve_index] << 8 | (u8) gigabyte->fan_curve_index;
 	payload = data << 8 | gigabyte->fan_curve_index;
