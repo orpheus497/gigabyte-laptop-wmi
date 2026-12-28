@@ -53,8 +53,11 @@ Only in this driver:
 - Fan and GPU power presets that stay put when the power profile changes
 - Keyboard backlight and battery charge limit through the desktop's own controls
 
-It does not set custom fan speeds or keyboard colours. The controller on the A16
-5TH ignored every fan speed written to it, and its keyboard is a single colour.
+It does not set custom fan speeds or keyboard colours. On the A16 5TH, the
+controller ignored fan speeds of 25, 50 and 75 percent, and 100 percent
+**stopped both fans**. Read the warning under
+[Custom fan speed](USAGE.md#custom-fan-speed) before you use fan mode 4. The
+keyboard is a single colour.
 
 ## Install
 

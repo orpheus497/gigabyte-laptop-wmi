@@ -36,6 +36,11 @@ There are six fan modes. They are recognized in the following order, starting fr
 
 The last two modes will enable custom mode automatically, as they are considered "custom modes". Custom mode will be automatically disabled if the first three modes are enabled.
 
+**Warning: auto mode (4) can stop both fans.** It sends the value in
+`fan_custom_speed` to the controller. On a Gigabyte Gaming A16 5TH, a value of
+100 stopped both fans, and 25, 50 and 75 were ignored. The driver does not block
+this. See [Custom fan speed](#custom-fan-speed).
+
 **Node:** `/sys/devices/platform/gigabyte_laptop/fan_mode`
 
 **Example:** To switch to gaming fan mode:
@@ -253,6 +258,17 @@ lid device — mapping it here would duplicate an event you have already had.
 
 Aero/AORUS laptops support setting a custom fan speed. However, this only takes effect if either auto or fixed mode is enabled.
 
+**Warning: on a Gigabyte Gaming A16 5TH, this value can stop both fans in auto
+mode (`fan_mode` 4).** With a value of 100, both fans stopped. Values of 25, 50
+and 75 were ignored, and the controller kept its own fan curve. Values above 100
+have no conclusive test, so do not treat them as safe. The driver does not block
+any of this. For full speed, use [Turbo fan](#turbo-fan-gigabyte-gaming-models).
+To leave auto mode, choose one of the first three fan modes:
+
+```sh
+echo '0' | sudo tee /sys/devices/platform/gigabyte_laptop/fan_mode
+```
+
 As of version 0.2.0, the accepted range is 0-255. Earlier versions require fulfilling the following conditions:
 
 - The number between 25 and 100.
@@ -281,11 +297,11 @@ plain in the code — while the PWM read path treats the controller's duty scale
 as percent, which is what `fan_pwm` reports and what hwmon `pwm1` converts from.
 The two halves therefore disagree.
 
-In practice it makes no difference to fan speed on this generation, because
+In practice it does not set a chosen fan speed on this generation, because
 **the controller does not act on this value proportionally at all.** It reaches
 the hardware by two routes and neither is a duty: auto mode hands it to a method
-the controller ignores, and turbo reaches full speed through a single-bit flag
-rather than through the number. So treat this node as having no reliable
+that ignored 25, 50 and 75 and stopped both fans at 100, and turbo reaches full
+speed through a single-bit flag rather than through the number. So treat this node as having no reliable
 proportional effect here, whatever scale it is read on, and do not rely on a
 value as a percentage of fan speed.
 
