@@ -2496,11 +2496,14 @@ NVIDIA driver fails 5 to 10 minutes after login. Discrete is the workaround in
 use. The same crash around the end of November stopped after the Wi-Fi package
 was rolled back to its early-November version.
 
-| Candidate | Evidence | Log line that proves it |
+| Candidate | Evidence | Log line that points to it |
 |---|---|---|
 | PCIe error handling new in NVIDIA 620 | 615.78.08 registers no PCI error handlers. 620 does, and `nv-reg.h` in 620.85.02 defaults `EnablePCIeErrorRecovery` to 1. On other AMD laptops with RTX 50 GPUs an error that 615 ignored now marks the GPU lost ([1558](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1558), [1560](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1560)). NVIDIA filed bug 7127260. | `PCIe link reported as permanently failed` |
 | Radeon 680M hang on Linux 7.3.10 | Same iGPU, hybrid, hangs 36 s to 2 h after boot; 7.3.8 was stable ([24171](https://github.com/omacom/omarchy/issues/24171)). One report. Arrived 21 Dec, so it cannot be the November crash. 7.3.11 is not covered by the report. | `ring gfx_0.0.0 timeout` |
 | NVIDIA 620.85.02 with an AMD iGPU | Whole-machine lockups, gone after going back to 620.73.04 ([1717](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1717)). One report. | `Watchdog detected hard LOCKUP` |
+
+The log lines are leads, not proof. A hard lockup message names no cause, and it
+can appear together with the ring timeout. Read what comes before the first one.
 
 **The Wi-Fi link is an inference.** In report 1558 the GPU did nothing wrong: a
 device behind a different PCIe port woke up and the GPU's port logged the error.
