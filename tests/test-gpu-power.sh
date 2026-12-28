@@ -137,6 +137,17 @@ DYN_WAS=$(cat "$P/dynamic_boost")
 FAN_PRESET_WAS=$(cat "$P/fan_preset")
 FAN_MODE_AT_START=$(cat "$P/fan_mode")
 
+# gpu_boost 1 restores the headroom the firmware saved for the last non-eco
+# tier. This test runs every tier, so with eco and boost both on at the start
+# the restore would bring back the wrong amount. There is no way to read the
+# saved value, so refuse.
+if [ "$PERF_WAS$BOOST_WAS" = 01 ]; then
+	die "
+perf_mode is 0 with gpu_boost 1, a state this test cannot put back. Select a
+tier first, for example:
+    echo auto > $P/power_preset"
+fi
+
 # A profile only moves the fans while the fan preset is auto AND the fan mode is
 # one of the three embedded-controller presets. Anything else is a deliberate
 # hold the driver will not override -- correct behaviour, but it would make the
