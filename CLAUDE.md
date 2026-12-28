@@ -1735,7 +1735,7 @@ was safe.
 
 > **Superseded 15 Nov 2026 as a statement about the present, and kept because
 > the diagnosis is still the reason the new workflow exists.** CI *does* compile
-> the driver now — on six of the seven job instances; Debian trixie is
+> the driver now — on five of the six job instances; Debian trixie is
 > packaging-only. See "The packaging is verified end to end now". Everything below is
 > accurate about `debug-driver.yml`, which is unchanged and still the only thing
 > that builds in mock — so read it as a description of that workflow rather than
@@ -1798,8 +1798,8 @@ warning shows four green ticks.
 ~~**The local `make` is the only compile gate there is**~~ — **true until
 15 Nov 2026, and no longer: `verify-packaging.yml` compiles the driver,
 including with `W=1 -Werror`.** **It said "on six jobs" and that was wrong in
-both halves — corrected 16 Nov 2026.** There are **seven** job instances
-(`compile`, Fedora ×3, Debian ×2, Arch), and **six** of them compile: Debian
+both halves — corrected 16 Nov 2026.** There are **six** job instances
+(`compile`, Fedora ×2, Debian ×2, Arch), and **five** of them compile: Debian
 **trixie does not**, because its 6.12 kernel predates `platform_profile_ops`
 and the compile steps are gated on `steps.kver.outputs.modern == 'yes'`. So
 trixie's green ticks are a **packaging** result only and must not be read as a
@@ -1817,6 +1817,8 @@ before pushing; do not read a green run as a build.~~ That was the state on
 literal rather than against the spec's `%{version}`, and a future version bump
 would desync the two while staying green.
 
+The job list at the time (it is Fedora 45 and 44 since 29 Dec 2026):
+
 ```
 Generate driver tar file                      success
 Publish driver (fc42 / fc43 / fc44)           success x3
@@ -1826,7 +1828,7 @@ The `75f870d` run matters on its own: its only packaging change was the three
 RPM `%changelog` dates, and a malformed changelog date is exactly what breaks an
 rpm build. Green across fc42, fc43 and fc44 settles that.
 
-Those jobs build the RPMs in **mock** on three Fedora releases, which is the
+Those jobs build the RPMs in **mock** on each supported Fedora release, which is the
 first end-to-end check of packaging work that cannot be tested locally. It
 covers the `Release: 2` bump, the `Obsoletes` bounds, `Source1:
 gigabyte-laptop.conf`, the `%{_builddir}` fix and the new `%post`/`%preun`
@@ -1880,12 +1882,12 @@ in the same change as a fix for a refusal that only advised.
 
 **`.github/workflows/verify-packaging.yml` compiles the driver and exercises
 all three package families, which is what `debug-driver.yml` never did.**
-**Seven** job instances, and **six compile** — which is not the same claim and
-was written as "six jobs" until 16 Nov 2026:
+**Six** job instances, and **five compile** — which is not the same claim. It
+was seven and six until Fedora 43 and 42 went out and 45 came in on 29 Dec 2026:
 
 ```
 compile                                  make, then again with W=1 -Werror
-Fedora 42 / 43 / 44  (build, install, akmod)      compiles via dkms build
+Fedora 44 / 45       (build, install, akmod)      compiles via dkms build
 Debian sid           (build, install, remove)     compiles
 Debian trixie        (build, install, remove)     PACKAGING ONLY -- see below
 Arch                 (parse, build, install, dkms, remove)
@@ -2160,7 +2162,7 @@ changelog:
 | 6.8 | fails: `platform_profile_ops`, `power_supply_ext`, `devm_platform_profile_register`, `devm_battery_hook_register` |
 | **6.12** (Debian trixie) | fails: `storage size of 'gigabyte_laptop_battery_ext' isn't known`, same for `gigabyte_laptop_profile_ops` |
 | 7.0 (Ubuntu) | **builds clean**, 708 KB module |
-| 7.3 (Fedora 43/44) | **builds clean**, including `W=1 -Werror` |
+| 7.3 (Fedora 43/44/45) | **builds clean**, including `W=1 -Werror` |
 
 `min_event_size` used to put the floor above 7.0 on its own, and it is now
 commented out — a field set to the value a designated initialiser already gives
@@ -2311,6 +2313,20 @@ and is recorded because of how it happened: the first run showed
 `Usable URL not found` — transient mirror noise — and a whole EOL story was
 built on that one reading. The next run disproved it by getting nine steps
 further on the same release. **One observation is not a cause.**
+
+#### Keep the Fedora lists to supported releases — 29 Dec 2026
+
+**Fedora 42 did go in the end.** `Publish driver (fc42)` failed on three heads in
+a row with `Status code: 404` for RPM Fusion's `releases/42`, where the same job
+had passed on 16 Nov. Fedora 43 reached its end of life on 2 Dec 2026, so it
+would have failed the same way later. All three workflows now build Fedora 45 and
+44, the only two numbered releases Fedora's own package pages still list.
+
+**When a Fedora release comes out or ends, change all three lists together:**
+`debug-driver.yml`, `release-driver.yml` and `verify-packaging.yml`.
+`release-driver.yml` only runs on a tag, and it has never run, so a stale list
+there shows no failure until a release is being cut. The section above is kept
+because the `--nodeps` fallback it explains is still in the workflow.
 
 #### The container `%post` scriptlets cannot succeed, and that is not a defect
 

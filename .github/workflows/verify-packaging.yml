@@ -89,7 +89,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [44, 43, 42]
+        # The releases Fedora supports now. Drop one at its end of life, because
+        # RPM Fusion then takes its repository down and the job can only fail.
+        # Keep the lists in debug-driver.yml and release-driver.yml the same.
+        version: [45, 44]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -110,9 +113,9 @@ jobs:
           # genuinely unreachable still gets its DKMS half tested.
           #
           # Note what this does and does not detect. kmodtool being installable
-          # does NOT mean every BuildRequires resolves: on Fedora 42 kmodtool
-          # installs while buildsys-build-rpmfusion-kerneldevpkgs-akmod-x86_64
-          # is absent, so this probe says yes and `dnf builddep` still fails
+          # does NOT mean every BuildRequires resolves: on Fedora 42, when it
+          # was in the matrix, kmodtool installed while buildsys-build-rpmfusion-kerneldevpkgs-akmod-x86_64
+          # was absent, so this probe said yes and `dnf builddep` still failed
           # later. That is handled where it happens rather than by widening this
           # check, because the two failures want different responses -- no
           # kmodtool means the spec cannot be parsed at all, while a missing
@@ -225,10 +228,10 @@ jobs:
           # loop above, which must work on a release with no live RPM Fusion.
           #
           # builddep first, because validating BuildRequires is worth having --
-          # but fall back to --nodeps rather than skipping the step. On Fedora 42
-          # kmodtool installs fine while
-          # buildsys-build-rpmfusion-kerneldevpkgs-akmod-x86_64 is simply absent
-          # from that release's RPM Fusion, so builddep fails on a metapackage
+          # but fall back to --nodeps rather than skipping the step. On Fedora 42,
+          # near its end of life, kmodtool installed fine while
+          # buildsys-build-rpmfusion-kerneldevpkgs-akmod-x86_64 was simply absent
+          # from that release's RPM Fusion, so builddep failed on a metapackage
           # that contributes nothing here: it exists to drag in kernel-devel sets
           # for `buildforkernels current`, and neither the akmod build nor the
           # SRPM rebuild below uses that mode. Skipping the step would drop the
