@@ -2417,7 +2417,7 @@ profile").
 
 | Finding | Change |
 |---|---|
-| Mainline after 7.4 renames `devm_battery_hook_register()` to `devm_acpi_battery_hook_register()` | mapped by kernel version from 7.5. Compiles against mainline with its version set to 7.5; a tree that has the rename but still says 7.4 fails. |
+| Mainline after 7.4 renames `devm_battery_hook_register()` to `devm_acpi_battery_hook_register()` | commit `e8303c339ce4`, no alias kept, not in 7.3.11 or 7.4. Mapped by kernel version from 7.5. Compiles against mainline with its version set to 7.5; a merge-window tree that has the rename but still says 7.4 fails. |
 
 Four more changes went in with it and were taken out again on 28 Dec 2026: a
 229 duty cap for other models, `fan_lock` around the fan curve stores, an
@@ -2444,6 +2444,40 @@ echo 1 | sudo tee $S/perf_mode; cat $S/gpu_boost $S/dynamic_boost   # expect 1 a
 echo 0xE7 | sudo tee $S/debug_method >/dev/null; sudo cat $S/debug_method  # DBAC: expect 0
 echo auto | sudo tee $S/power_preset
 ```
+
+### The rest of the laptop, researched 29 Dec 2026
+
+Read from source, firmware history and bug reports. **Nothing here was run on
+the laptop.** Fedora 44 now ships 7.3.11, so the 7.2.11 in the hardware table is
+only what the measurements in this file were taken on.
+
+| Part | Finding | For this driver |
+|---|---|---|
+| Wi-Fi | The chip is not recorded here. Gigabyte's spec says Wi-Fi 6E and its Windows driver number matches Realtek's RTL8852CE, which uses `rtw89`, not `rtw88`. Firmware 0.27.138.1 (linux-firmware 20261124) causes drops and card resets; 0.27.138.3 (20261224, `ac919d5`) stops them by the vendor's description. Confirm the chip with `lspci -nnk`. | nothing |
+| 680M display firmware | amd-gpu-firmware 20260910 leaves the panel dark (RHBZ 2532947). Fixed in 20260916-1, but an old initramfs can still carry it. | nothing |
+| NVIDIA 30 W drops | Not proven. See below. | a test first |
+| `eeepc_wmi` | Cannot bind here; see Hazards. | nothing |
+
+**The 30 W drops: a test before any change.** No fan method in this DSDT
+notifies NVIDIA, so a drop that follows a fan change has to come from the EC.
+`_Q44` passes the EC's own level (`DNLV`) to the GPU as `0xD1`-`0xD5`, and
+NVIDIA's `osapi.c` maps `0xD2` to a reduced power state. The lead is the quiet
+flag `CRAF` (`0x57`), which `low-power`, `quiet` **and `balanced`** all set. It is
+not proven: 60 W was read on `balanced` with silent fans, but at idle, and that
+was the limit rather than the draw. In a game on mains, with `power_preset` at
+`boost`, change only `fan_preset` between `silent` and `normal` and watch
+`power.draw`. A drop only in `silent` confirms it.
+
+**Found in the driver by reading, not fixed yet:**
+
+- The sysfs `unbind` file is available. Using it clears the driver data while
+  the nodes, hwmon and the WMI handler stay live, so the next read is a NULL
+  dereference. Root only. `suppress_bind_attrs` would close it.
+- `0xED` picks the APU limits from the AC state at the moment of the write, and
+  nothing here sends them again when the charger is plugged in or out.
+- `charge_mode` and `charge_limit` writes do not call `power_supply_changed()`,
+  where the battery property does.
+- `set_perf_mode()` rewrites the same tier on every profile switch.
 
 ### Upstream after `d184209` — audited 28 Dec 2026
 
