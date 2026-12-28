@@ -2468,6 +2468,13 @@ was the limit rather than the draw. In a game on mains, with `power_preset` at
 `boost`, change only `fan_preset` between `silent` and `normal` and watch
 `power.draw`. A drop only in `silent` confirms it.
 
+**Reported by the owner, 29 Dec 2026, no readings yet:** going to the silent fan
+after performance and boost drops the GPU to about 30 W. That strengthens the
+`CRAF` lead. Fn+F7 and `fan_preset` write only `0x57`, and a power-profile switch
+writes `0x57` and then `0xED`, so `0x57` is the one write both routes share. No
+`0xED` tier is below 50 W on mains. Whether power comes back on `normal` decides
+between the flag and a level the GPU never leaves.
+
 **Found in the driver by reading, not fixed yet:**
 
 - The sysfs `unbind` file is available. Using it clears the driver data while
@@ -2478,6 +2485,33 @@ was the limit rather than the draw. In a game on mains, with `power_preset` at
 - `charge_mode` and `charge_limit` writes do not call `power_supply_changed()`,
   where the battery property does.
 - `set_perf_mode()` rewrites the same tier on every profile switch.
+- `gpu_boost` misreports while the MUX is on discrete. The firmware skips all of
+  `0x51` when `DPMF` is 2 (row 18), but `gpu_boost_store()` returns success and
+  caches the value. `perf_mode` is not gated and still sets the headroom.
+
+### The NVIDIA crash in MSHybrid — researched 29 Dec 2026
+
+**Reported by the owner; no log has been read yet.** With the MUX on MSHybrid the
+NVIDIA driver fails 5 to 10 minutes after login. Discrete is the workaround in
+use. The same crash around the end of November stopped after the Wi-Fi package
+was rolled back to its early-November version.
+
+| Candidate | Evidence | Log line that proves it |
+|---|---|---|
+| PCIe error handling new in NVIDIA 620 | 615.78.08 registers no PCI error handlers. 620 does, and `nv-reg.h` in 620.85.02 defaults `EnablePCIeErrorRecovery` to 1. On other AMD laptops with RTX 50 GPUs an error that 615 ignored now marks the GPU lost ([1558](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1558), [1560](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1560)). NVIDIA filed bug 7127260. | `PCIe link reported as permanently failed` |
+| Radeon 680M hang on Linux 7.3.10 | Same iGPU, hybrid, hangs 36 s to 2 h after boot; 7.3.8 was stable ([24171](https://github.com/omacom/omarchy/issues/24171)). One report. Arrived 21 Dec, so it cannot be the November crash. 7.3.11 is not covered by the report. | `ring gfx_0.0.0 timeout` |
+| NVIDIA 620.85.02 with an AMD iGPU | Whole-machine lockups, gone after going back to 620.73.04 ([1717](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1717)). One report. | `Watchdog detected hard LOCKUP` |
+
+**The Wi-Fi link is an inference.** In report 1558 the GPU did nothing wrong: a
+device behind a different PCIe port woke up and the GPU's port logged the error.
+RTL8852C firmware 0.27.138.1 (2 Nov, shipped in 20261124) makes the Wi-Fi card
+reset itself. A card resetting on its own port could play the same part, and the
+dates fit. No report shows it, and the rollback may have moved other packages:
+`dnf history` settles that.
+
+`nvidia.NVreg_EnablePCIeErrorRecovery=0` on the kernel command line restores the
+615 behaviour, and two reporters say it works for them. It is not tested here.
+Nothing in this driver causes or fixes any of the three.
 
 ### Upstream after `d184209` — audited 28 Dec 2026
 
