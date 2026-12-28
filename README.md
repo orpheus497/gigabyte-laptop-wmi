@@ -1,40 +1,86 @@
-# gigabyte-laptop-wmi
+# gigabyte-laptop-wmi for Gigabyte Gaming laptops
 
-This is an experimental kernel driver for Gigabyte Aero/AORUS laptops to
-interact with the embedded controller. This allows for fan controls and custom
-charging without the need to reboot into Windows.
+A Linux kernel driver for the **Gigabyte Gaming** laptops from 2025 on, such as the
+GAMING A16. It gives Linux the fan, GPU power, battery and hotkey controls that
+otherwise need Gigabyte's own software on Windows.
 
-## Overview
+It is experimental. It writes to the laptop's own controller, so read
+[USAGE.md](USAGE.md) before changing settings.
 
-This kernel driver enables interaction with the embedded controller as a WMI
-device via methods `WMBC` and `WMBD`. The controls are available through sysfs,
-while the sensor data are available through HWMON. In this way, using "hacks"
-to interact with the controller, such as calling ACPI directly from userspace
-(as root) or by loading `ec-sys` to set specific bits in its memory ourselves
-(see [this repository](https://github.com/jertel/p37-ec) and
-[this fork](https://github.com/christiansteinert/p37-ec-aero-14)) are no longer
-required.
+## Is this the right driver for you?
 
-## Model support
+| You have | Use |
+|---|---|
+| A Gigabyte Gaming laptop from 2025 on, and you want the desktop and GiMate key features | **this driver** |
+| A Gigabyte GAMING A16, and you only want the basic fan, charging and GPU power controls | [JoseLopez36/gigabyte-laptop-wmi-A16](https://github.com/JoseLopez36/gigabyte-laptop-wmi-A16), validated by its author on the A16 CWH |
+| Another Gigabyte laptop, such as an AERO or AORUS, or you want the original driver | [tangalbert919/gigabyte-laptop-wmi](https://github.com/tangalbert919/gigabyte-laptop-wmi), the original this one is based on. Its README lists the supported models |
+| A Gigabyte G5, G7 or other Gaming model from 2024 or earlier | [clevo-keyboard](https://github.com/wessel-novacustom/clevo-keyboard/tree/master), because those are rebadged Clevo laptops |
 
-The following models are currently supported:
+Install only one of these at a time. They control the same hardware.
 
-- All Aero models
-- All AORUS models
-- Gigabyte Gaming (2025+) models (e.g. A16 GA6H)
-- Some P-series models (e.g. P56XT, P34W, P55W)
+## Which laptops
 
-The following models are not supported:
+- **Tested:** GAMING A16 5TH (SKU `GA65TH`, Ryzen 7 170, RTX 5050) on Fedora.
+- **Expected to load, not tested:** other laptops that report the product family
+  `GIGABYTE GAMING`. The driver leaves out some controls, such as the charge
+  threshold and keyboard backlight, when the firmware does not have them. Other
+  models may still behave differently, so check each control before relying on it.
 
-- All Sabre models
-- Gigabyte Gaming (2024 and older, e.g. G5/G7) models
-  - Sabre and Gigabyte Gaming models are rebadged Clevo laptops, use [this driver](https://github.com/wessel-novacustom/clevo-keyboard/tree/master) instead.
-- All U series models
+To see what yours reports:
 
-## Installation/Usage
+```sh
+cat /sys/class/dmi/id/product_family /sys/class/dmi/id/product_name
+```
 
-Refer to [INSTALL.md](INSTALL.md) and [USAGE.md](USAGE.md). You can also check
-the [wiki](https://github.com/tangalbert919/gigabyte-laptop-wmi/wiki) on how to
-install and use this kernel driver.
+The code still recognises the AERO and AORUS models from the original driver, but
+they are not tested here. Use the original for those.
+
+## What it does
+
+In both this driver and the A16 one:
+
+- Fan modes, and a turbo mode that runs the fans at full speed
+- Charge limit
+- GPU power modes, GPU boost and Dynamic Boost
+- Fan speed and temperature readings
+
+Only in this driver:
+
+- The **GiMate** key as a shortcut that you can assign
+- The **Mode** key (Fn+F7) to step through the fan presets
+- The microphone mute key
+- The desktop's power profiles, which set the fans and GPU power together
+- Fan and GPU power presets that stay put when the power profile changes
+- Keyboard backlight and battery charge limit through the desktop's own controls
+
+It does not set custom fan speeds or keyboard colours. The controller on the A16
+5TH ignored every fan speed written to it, and its keyboard is a single colour.
+
+## Install
+
+You need `git`, `dkms`, `make`, `gcc` and your kernel's development headers.
+
+```sh
+git clone https://github.com/orpheus497/gigabyte-laptop-wmi
+cd gigabyte-laptop-wmi
+sudo bash scripts/install-dkms.sh
+```
+
+With Secure Boot on, the module has to be signed with a key that your laptop
+trusts. [INSTALL.md](INSTALL.md) covers that, loading at boot and removing it.
 
 The driver builds on Linux 7.0 and newer. It does not build on 6.12 or older.
+
+## Documentation
+
+| File | What is in it |
+|---|---|
+| [INSTALL.md](INSTALL.md) | Installing, upgrading and removing the driver |
+| [USAGE.md](USAGE.md) | Every control, what it does and how to set it |
+| [HWMON.md](HWMON.md) | The fan speed and temperature readings |
+
+## Credits
+
+Based on [tangalbert919's driver](https://github.com/tangalbert919/gigabyte-laptop-wmi).
+The GPU power mode, Dynamic Boost and turbo fan controls started from
+[JoseLopez36's A16 version](https://github.com/JoseLopez36/gigabyte-laptop-wmi-A16).

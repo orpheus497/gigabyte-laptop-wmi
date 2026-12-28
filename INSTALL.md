@@ -12,10 +12,31 @@ the module by hand instead.
 
 **Note:** If you have Secure Boot enabled, you must follow [these instructions](https://github.com/dell/dkms?tab=readme-ov-file#secure-boot) or the module will not load.
 
-This module can be installed using DKMS. You can download the driver tarball from the [releases page](https://github.com/tangalbert919/gigabyte-laptop-wmi/releases) and load it into the DKMS tree:
+From a copy of this repository, run the install script. It fills in the version,
+removes any earlier registration and installs the `/etc/modules-load.d` entry:
 ```
-dkms ldtarball driver.tar.gz
-dkms install gigabyte-laptop/<version>
+sudo bash scripts/install-dkms.sh          # or --no-autoload to skip boot loading
+```
+
+#### By hand, from a tarball
+
+This repository has no published release to download. The original driver's
+releases are not a substitute: they hold that driver, under its old name. Build
+the tarball yourself. **The substitution has to happen before `tar` runs**, so
+stage the files rather than archiving the checkout directly:
+```
+VER=0.2.0
+d=$(mktemp -d)
+cp Makefile gigabyte-laptop.c gigabyte-laptop.conf "$d/"
+sed "s/@PKGVER@/$VER/" dkms.conf > "$d/dkms.conf"
+tar -czf driver.tar.gz -C "$d" .
+rm -rf "$d"
+```
+
+Then load it into the DKMS tree:
+```
+sudo dkms ldtarball driver.tar.gz
+sudo dkms install gigabyte-laptop/0.2.0
 ```
 
 `dkms ldtarball` unpacks into the DKMS tree, not the current directory, so the
@@ -26,24 +47,6 @@ tar -xzf driver.tar.gz gigabyte-laptop.conf
 sudo install -m 644 gigabyte-laptop.conf /etc/modules-load.d/
 # or, once dkms install has run:
 sudo install -m 644 /usr/src/gigabyte-laptop-<version>/gigabyte-laptop.conf /etc/modules-load.d/
-```
-
-If you have this repository checked out locally, the simplest route is the
-install script, which handles the version substitution, removes any earlier
-registration and installs the `/etc/modules-load.d` entry:
-```
-sudo bash scripts/install-dkms.sh          # or --no-autoload to skip boot loading
-```
-
-To build a tarball by hand instead. **The substitution has to happen before
-`tar` runs**, so stage the files rather than archiving the checkout directly:
-```
-VER=0.2.0
-d=$(mktemp -d)
-cp Makefile gigabyte-laptop.c gigabyte-laptop.conf "$d/"
-sed "s/@PKGVER@/$VER/" dkms.conf > "$d/dkms.conf"
-tar -czf driver.tar.gz -C "$d" .
-rm -rf "$d"
 ```
 
 `dkms.conf` ships `PACKAGE_VERSION="@PKGVER@"` as a placeholder for the

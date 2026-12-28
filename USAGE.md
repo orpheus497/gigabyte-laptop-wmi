@@ -2,6 +2,17 @@
 
 **DISCLAIMER:** I recommend reading this entire document so you are able to use this kernel driver correctly. Incorrect usage may damage your machine.
 
+## Find a control
+
+- **Fans:** [Fan modes](#fan-modes), [Fan preset](#fan-preset), [Turbo fan](#turbo-fan-gigabyte-gaming-models), [Custom fan speed](#custom-fan-speed), [Fan curve data](#fan-curve-data-added-in-version-010), [PWM](#pwm-added-in-version-020)
+- **Power and GPU:** [Power profiles](#power-profiles), [GPU power preset](#gpu-power-preset-gigabyte-gaming-models), [Performance mode](#performance-mode-gigabyte-gaming-models), [GPU boost](#gpu-boost-added-in-version-010), [Dynamic boost](#dynamic-boost-gigabyte-gaming-models), [dGPU ejector presence](#dgpu-ejector-presence)
+- **Battery:** [Charging mode](#charging-mode), [Charging limit](#charging-limit), [Charge threshold](#charge-threshold-the-standard-abi), [Battery cycle](#battery-cycle-added-in-version-010)
+- **Keyboard:** [Hotkeys](#hotkeys), [Keyboard backlight](#keyboard-backlight)
+- **Other:** [USB toggles](#usb-toggles-added-in-version-010), [Power on time](#power-on-time-added-in-version-020), [Light sensor](#light-sensor-added-in-version-020), [Debug method](#debug-method), [Debug method (write)](#debug-method-write)
+
+Some of these are missing on a given laptop, because its firmware does not have
+them. The fan speed and temperature readings are in [HWMON.md](HWMON.md).
+
 ## Where are the nodes?
 
 All available nodes are found at the following path:
@@ -14,7 +25,7 @@ You can write to these nodes using `echo` and `tee`. Keep in mind that you must 
 
 ## Fan modes
 
-Aero/AORUS laptops currently support six fan modes. They are implemented in the kernel driver and recognized in the following order, starting from zero:
+There are six fan modes. They are recognized in the following order, starting from zero:
 
 - Normal mode
 - Silent mode
