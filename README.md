@@ -11,9 +11,9 @@ It is experimental. It writes to the laptop's own controller, so read
 
 | You have | Use |
 |---|---|
-| A Gigabyte Gaming laptop from 2025 on, and you want the desktop and GiMate key features | **this driver** |
-| A Gigabyte GAMING A16, and you only want the basic fan, charging and GPU power controls | [JoseLopez36/gigabyte-laptop-wmi-A16](https://github.com/JoseLopez36/gigabyte-laptop-wmi-A16), validated by its author on the A16 CWH |
-| Another Gigabyte laptop, such as an AERO or AORUS, or you want the original driver | [tangalbert919/gigabyte-laptop-wmi](https://github.com/tangalbert919/gigabyte-laptop-wmi), the original this one is based on. Its README lists the supported models |
+| An AMD GAMING A16, or you want the GiMate key and desktop features | **this driver** |
+| An Intel GAMING A16, or you don't need the GiMate features | [JoseLopez36/gigabyte-laptop-wmi-A16](https://github.com/JoseLopez36/gigabyte-laptop-wmi-A16), validated by its author on the Intel A16 CWH |
+| Any other Gigabyte laptop, or you want the original, more general driver | [tangalbert919/gigabyte-laptop-wmi](https://github.com/tangalbert919/gigabyte-laptop-wmi), the original this one is based on. Its README lists the supported models |
 | A Gigabyte G5, G7 or other Gaming model from 2024 or earlier | [clevo-keyboard](https://github.com/wessel-novacustom/clevo-keyboard/tree/master), because those are rebadged Clevo laptops |
 
 Install only one of these at a time. They control the same hardware.
@@ -81,6 +81,7 @@ The driver builds on Linux 7.0 and newer. It does not build on 6.12 or older.
 
 ## Credits
 
-Based on [tangalbert919's driver](https://github.com/tangalbert919/gigabyte-laptop-wmi).
-The GPU power mode, Dynamic Boost and turbo fan controls started from
-[JoseLopez36's A16 version](https://github.com/JoseLopez36/gigabyte-laptop-wmi-A16).
+This driver was built from two others:
+[tangalbert919's original](https://github.com/tangalbert919/gigabyte-laptop-wmi), and
+[JoseLopez36's A16 version](https://github.com/JoseLopez36/gigabyte-laptop-wmi-A16),
+which the GPU power mode, Dynamic Boost and turbo fan controls started from.
