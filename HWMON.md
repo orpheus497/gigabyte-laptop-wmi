@@ -1,6 +1,6 @@
-# HWMON.md
+# Fan and temperature readings
 
-This document outlines the HWMON nodes exposed by this driver. The nodes can be found in `/sys/devices/platform/gigabyte_laptop/hwmon/hwmonX`.
+This document outlines the HWMON nodes exposed by this driver. The controls that change the fans are in [USAGE.md](USAGE.md). The nodes can be found in `/sys/devices/platform/gigabyte_laptop/hwmon/hwmonX`.
 
 ## Fans
 

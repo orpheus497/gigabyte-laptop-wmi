@@ -29,7 +29,7 @@ Everything here is verified from the live machine, not assumed.
 | CPU | AMD Ryzen 7 170, 8C/16T, `amd-pstate-epp` |
 | APU silicon | **Rembrandt** (Zen 3+). Host bridge `1022:14b5` = `AMD_CPU_ID_RMB`, `Rembrandt Data Fabric`, `Rembrandt [Radeon 680M]` `1002:1681`. "Ryzen 7 170" is rebranded Rembrandt, not new silicon. |
 | GPU | NVIDIA `GB207M [RTX 5050 Max-Q / Mobile]` `10de:2d98` + amdgpu iGPU |
-| OS | Fedora 44, kernel 7.2.11-200.fc44.x86_64 |
+| OS | Fedora 44, kernel 7.2.11-200.fc44.x86_64 as last read on the machine. Fedora 44 has since moved to the 7.3 series; see "Kernel, NVIDIA and AMD sync check" |
 | Secure Boot | **enabled**, lockdown = `integrity` |
 
 ### Model line — read this before applying anything found online
@@ -794,7 +794,7 @@ Asymmetries that matter:
 | `0xED` | `perf_mode` | **WMBD only — write-only.** No WMBC case, so the mode in effect cannot be read back. |
 | `0xE7` | `dynamic_boost` | WMBD writes, WMBC returns `NPCF.DBAC`. Writing `0` sets `DBAC = 1`, so **DBAC is already in the node's sense** — invert on write only, never on read. |
 | `0x7D` | `fan_turbo` | WMBD writes and WMBC reads `EC0.TFAN`. Confirms `0x7D` is a plain EC bit, consistent with it not holding the fans on its own. |
-| `0x51` | `gpu_boost` | **WMBD only — write-only.** `gpu_boost` reports the last written value, 0 after a cold boot. |
+| `0x51` | `gpu_boost` | **WMBD only — write-only.** `gpu_boost` reports the last written value, 0 until the first write after a load. Every `0xED` write also sets `ACBT`, so `set_perf_mode()` updates this cache and the `dynamic_boost` one. |
 | `0x6D`/`0x6E` | `battery_cycle` | Absent from both. Reads return the echoed argument, i.e. `0`, not an error. The real cycle count is at `BAT1/cycle_count` — see "The four nodes that read nothing". |
 
 ~~One caveat on `dynamic_boost` that the firmware cannot settle:~~ **SETTLED
@@ -1440,6 +1440,10 @@ So the minimum set the handler must expose is `low-power` (or `quiet`),
 setup starts driving it with no further configuration — **verified on
 hardware**, see "Step 3: profiles over fan policy".
 
+> **Superseded 29 Oct 2026 — it drives both.** Profiles select a fan mode and a
+> GPU tier, and the GPU half works on mains (row 16). The paragraph below is
+> the state before that.
+
 What it drives is **fan policy**, not GPU TGP. This paragraph originally read
 "a 1:1 fit with `perf_mode` 0/1/2 … starts switching GPU TGP", which was the
 plan before the TGP path turned out to be blocked in firmware. The shipped
@@ -1731,7 +1735,7 @@ was safe.
 
 > **Superseded 15 Nov 2026 as a statement about the present, and kept because
 > the diagnosis is still the reason the new workflow exists.** CI *does* compile
-> the driver now — on six of the seven job instances; Debian trixie is
+> the driver now — on five of the six job instances; Debian trixie is
 > packaging-only. See "The packaging is verified end to end now". Everything below is
 > accurate about `debug-driver.yml`, which is unchanged and still the only thing
 > that builds in mock — so read it as a description of that workflow rather than
@@ -1794,8 +1798,8 @@ warning shows four green ticks.
 ~~**The local `make` is the only compile gate there is**~~ — **true until
 15 Nov 2026, and no longer: `verify-packaging.yml` compiles the driver,
 including with `W=1 -Werror`.** **It said "on six jobs" and that was wrong in
-both halves — corrected 16 Nov 2026.** There are **seven** job instances
-(`compile`, Fedora ×3, Debian ×2, Arch), and **six** of them compile: Debian
+both halves — corrected 16 Nov 2026.** There are **six** job instances
+(`compile`, Fedora ×2, Debian ×2, Arch), and **five** of them compile: Debian
 **trixie does not**, because its 6.12 kernel predates `platform_profile_ops`
 and the compile steps are gated on `steps.kver.outputs.modern == 'yes'`. So
 trixie's green ticks are a **packaging** result only and must not be read as a
@@ -1813,6 +1817,8 @@ before pushing; do not read a green run as a build.~~ That was the state on
 literal rather than against the spec's `%{version}`, and a future version bump
 would desync the two while staying green.
 
+The job list at the time (it is Fedora 45 and 44 since 29 Dec 2026):
+
 ```
 Generate driver tar file                      success
 Publish driver (fc42 / fc43 / fc44)           success x3
@@ -1822,7 +1828,7 @@ The `75f870d` run matters on its own: its only packaging change was the three
 RPM `%changelog` dates, and a malformed changelog date is exactly what breaks an
 rpm build. Green across fc42, fc43 and fc44 settles that.
 
-Those jobs build the RPMs in **mock** on three Fedora releases, which is the
+Those jobs build the RPMs in **mock** on each supported Fedora release, which is the
 first end-to-end check of packaging work that cannot be tested locally. It
 covers the `Release: 2` bump, the `Obsoletes` bounds, `Source1:
 gigabyte-laptop.conf`, the `%{_builddir}` fix and the new `%post`/`%preun`
@@ -1876,12 +1882,12 @@ in the same change as a fix for a refusal that only advised.
 
 **`.github/workflows/verify-packaging.yml` compiles the driver and exercises
 all three package families, which is what `debug-driver.yml` never did.**
-**Seven** job instances, and **six compile** — which is not the same claim and
-was written as "six jobs" until 16 Nov 2026:
+**Six** job instances, and **five compile** — which is not the same claim. It
+was seven and six until Fedora 43 and 42 went out and 45 came in on 29 Dec 2026:
 
 ```
 compile                                  make, then again with W=1 -Werror
-Fedora 42 / 43 / 44  (build, install, akmod)      compiles via dkms build
+Fedora 44 / 45       (build, install, akmod)      compiles via dkms build
 Debian sid           (build, install, remove)     compiles
 Debian trixie        (build, install, remove)     PACKAGING ONLY -- see below
 Arch                 (parse, build, install, dkms, remove)
@@ -2156,7 +2162,7 @@ changelog:
 | 6.8 | fails: `platform_profile_ops`, `power_supply_ext`, `devm_platform_profile_register`, `devm_battery_hook_register` |
 | **6.12** (Debian trixie) | fails: `storage size of 'gigabyte_laptop_battery_ext' isn't known`, same for `gigabyte_laptop_profile_ops` |
 | 7.0 (Ubuntu) | **builds clean**, 708 KB module |
-| 7.3 (Fedora 43/44) | **builds clean**, including `W=1 -Werror` |
+| 7.3 (Fedora 43/44/45) | **builds clean**, including `W=1 -Werror` |
 
 `min_event_size` used to put the floor above 7.0 on its own, and it is now
 commented out — a field set to the value a designated initialiser already gives
@@ -2308,6 +2314,27 @@ and is recorded because of how it happened: the first run showed
 built on that one reading. The next run disproved it by getting nine steps
 further on the same release. **One observation is not a cause.**
 
+#### Keep the Fedora lists to supported releases — 29 Dec 2026
+
+**Fedora 42 did go in the end.** `Publish driver (fc42)` failed on three heads in
+a row with `Status code: 404` for RPM Fusion's `releases/42`, where the same job
+had passed on 16 Nov. Fedora 43 reached its end of life on 2 Dec 2026, so it
+would have failed the same way later. All three workflows now build Fedora 45 and
+44, the only two numbered releases Fedora's own package pages still list.
+
+**When a Fedora release comes out or ends, change all three lists together:**
+`debug-driver.yml`, `release-driver.yml` and `verify-packaging.yml`.
+`release-driver.yml` only runs on a tag, and it has never run, so a stale list
+there shows no failure until a release is being cut. The section above is kept
+because the `--nodeps` fallback it explains is still in the workflow.
+
+**Fedora 45 refuses unsigned packages.** Its RPM 6.1 sets `%_pkgverify_level` to
+`all`, so `rpm -Uvh` on a package built here stops with `does not verify: no
+signature` and installs nothing. The workflow passes `--nosignature` for the
+packages it has just built itself. The RPMs that `release-driver.yml` would
+publish are unsigned, so a Fedora 45 user would need the same flag with `rpm`.
+`scripts/install-dkms.sh` uses no RPM and is not affected.
+
 #### The container `%post` scriptlets cannot succeed, and that is not a defect
 
 Both the DKMS and akmod packages run `dkms`/`akmods` for the **running** kernel
@@ -2390,6 +2417,222 @@ regress `fan_pwm`, hwmon PWM channels, `light_sensor`, `power_on_time`,
 the Debian/RPM packaging.
 
 **Cherry-pick features from `a16/master`. Do not merge it.**
+
+### Kernel compatibility: calls in use, and what each kernel needs — 29 Dec 2026
+
+Which kernel functions this driver calls, what is changing about them, and what
+each kernel version needs. Checked against the kernel source on 29 December 2026.
+
+**Short version:** the driver needs no change for Linux 7.3 or 7.4. Linux 7.5
+renames one function, and the driver already handles that. Three calls it uses
+are deprecated, all three still work, and no removal date was found for them.
+
+#### Deprecated and dropped
+
+| Word | Meaning | What happens to this driver |
+|---|---|---|
+| **Deprecated** | The function still exists and still works. The kernel developers advise against it and may remove it later. | Nothing. It builds and runs as before. These functions carry only a comment, so there is no build warning either. |
+| **Dropped** (removed) | The function is gone. | The driver stops compiling until it calls something else. |
+| **Renamed** | The function works the same under a new name. If the old name is not kept, this is the same as dropped for code that uses it. | The driver stops compiling until it uses the new name. |
+
+#### What each kernel needs
+
+| Kernel | Change that matters here | Needed | Checked how |
+|---|---|---|---|
+| 7.3 | none | nothing | Built on Fedora 45's 7.3.11 by the build checks |
+| 7.4 | `wmi_has_guid()` becomes deprecated | nothing | Compiled against the 7.4 source |
+| 7.5, not released yet | `devm_battery_hook_register()` is renamed to `devm_acpi_battery_hook_register()`, and the old name is not kept ([commit](https://github.com/torvalds/linux/commit/e8303c339ce44780b6ab40c0cf51836c426a415f)) | already handled at the top of `gigabyte-laptop.c` | Compiled against the development source with its version set to 7.5 |
+
+"Compiled" means that the code builds. It has not been run on the laptop on 7.4
+or 7.5. Development for 7.5 was still open on that date, so check again once
+7.5-rc1 is out. A development tree that has the rename but still calls itself
+7.4 does not build this driver. Released kernels are not affected.
+
+The driver does not build on 6.12 or older. It does build on 7.0.
+
+#### Deprecated calls the driver uses
+
+| Call | What the driver uses it for | Deprecated since | Its replacement |
+|---|---|---|---|
+| `wmi_evaluate_method()` | Every read (`WMBC`) and every write (`WMBD`) to the firmware | Marked in 6.6, not yet in 6.1 | `wmidev_invoke_method()`, or `wmidev_invoke_procedure()` for a command that returns nothing |
+| `wmi_has_guid()` | Checking at load that the laptop has both firmware interfaces | [7.4](https://github.com/torvalds/linux/blob/v7.4/drivers/platform/wmi/core.c#L803) | `wmidev_exists()`, new in 7.4 |
+| `.notify` in `struct wmi_driver` | Receiving the hotkey events | [7.0](https://github.com/torvalds/linux/blob/v7.0/include/linux/wmi.h) | `.notify_new` |
+
+`wmidev_evaluate_method()` looks like the replacement for the first one and is
+not. It has been [deprecated too](https://github.com/torvalds/linux/blob/v7.4/drivers/platform/wmi/core.c#L308)
+since 7.0.
+
+The kernel's [WMI driver guide](https://github.com/torvalds/linux/blob/v7.4/Documentation/wmi/driver-development-guide.rst)
+forbids the old calls in *new* WMI drivers in the kernel. It says itself that many
+older drivers still use them.
+
+#### Keeping every feature when the old calls go
+
+Nothing is lost today, and nothing has to change today. If a later kernel drops
+one of the three, the driver fails to **build** on that kernel. It does not run
+with a feature silently missing. There are two places to see it:
+
+- the `Compile the driver` build check, which uses the newest Fedora kernel and
+  runs on every push
+- the DKMS build after a kernel update. The previous kernel still has its working
+  module, so it can be picked in the boot menu.
+
+The move to the new calls is a real change to how the driver reaches the
+firmware, and needs testing on the laptop:
+
+1. **The driver has to bind to the firmware interfaces.** The new read and write
+   calls take a device, not an ID string, so the driver would register for the
+   `WMBC` and `WMBD` interfaces the way it already does for hotkey events.
+2. **Feature detection would break if it were swapped line for line.** The driver
+   tells a feature that exists from one that does not by the *type* of the reply:
+   a number means that it exists, and a data block means that the firmware just
+   sent the question back. `wmidev_invoke_method()` turns every number into a
+   four-byte block ([source](https://github.com/torvalds/linux/blob/v7.4/drivers/platform/wmi/marshalling.c)),
+   and the question is also four bytes, so the two look the same. That check
+   decides whether these appear: charge limit, keyboard backlight, battery cycle
+   count, USB charging and the light sensor. It needs a new test first. One idea,
+   not tried yet, is to ask twice with different values, because only a missing
+   feature sends both back.
+3. **Older kernels.** `wmidev_exists()` is not in 7.3 or older, and
+   `wmidev_invoke_procedure()` is not in 7.0. Supporting those kernels as well
+   needs a version check around each.
+
+#### Checking this again
+
+For a new kernel version, look for `deprecated` in
+`drivers/platform/wmi/core.c` and `include/linux/wmi.h`, and for the function
+names above and in `gigabyte-laptop.c`. Then build with `make W=1`.
+
+### Kernel, NVIDIA and AMD sync check — 28 Dec 2026
+
+Read from source and compiled off the machine. **Nothing here was run on the
+laptop.**
+
+| Checked against | Result |
+|---|---|
+| Linux 7.3.11 and 7.4 | `gigabyte-laptop.c` compiles with `W=1 -Werror` against both. Every interface it uses is still there. |
+| WMI | Three deprecated calls in use, all still working: `wmi_evaluate_method()`, `wmi_has_guid()` (7.4) and `.notify` (7.0). **"Kernel compatibility" above has the full list, the replacements and what each kernel needs.** The swap is not a line-for-line change: `wmidev_invoke_method()` turns an INTEGER reply into a four-byte buffer, which breaks `gigabyte_laptop_method_implemented()`. Not done. |
+| `amd-pstate` | 7.3 removed `/sys/devices/system/cpu/amd_pstate/dynamic_epp` and `amd_dynamic_epp=`. Dynamic EPP is now set per CPU by writing `dynamic` to `cpufreq/energy_performance_preference`. While on, each policy registers an `amd-pstate-epp-cpuN` profile handler with no `quiet`, so the aggregate loses `quiet`. |
+| `amd_pmf` | 7.4 still refuses `AMDI0100` without `force_load`, so the finding that it stays unbound by default holds. |
+| NVIDIA 620.85.02 README | Dynamic Boost supports Rembrandt and this GPU generation, and still works by writing `scaling_max_freq`. |
+
+The kernel sources are `drivers/cpufreq/amd-pstate.c`,
+`drivers/platform/x86/amd/pmf/core.c`, `drivers/platform/wmi/core.c` and
+`Documentation/admin-guide/pm/amd-pstate.rst` ("Dynamic energy performance
+profile").
+
+**Changes from the bug reports read the same day:**
+
+| Finding | Change |
+|---|---|
+| Mainline after 7.4 renames `devm_battery_hook_register()` to `devm_acpi_battery_hook_register()` | commit `e8303c339ce4`, no alias kept, not in 7.3.11 or 7.4. Mapped by kernel version from 7.5. Compiles against mainline with its version set to 7.5; a merge-window tree that has the rename but still says 7.4 fails. |
+
+Four more changes went in with it and were taken out again on 28 Dec 2026: a
+229 duty cap for other models, `fan_lock` around the fan curve stores, an
+`eeepc_wmi` blacklist, and a refusal of `fan_mode` 4 at a duty of 100 or more.
+The first two change nothing on a `GA65TH`, and the blacklist guards against
+something that cannot happen here (see the `eeepc_wmi` entry under Hazards).
+`fan_mode` 4 is unchanged: the fan stop at 100 was seen once, with no
+temperature recorded, on a machine that stops its fans at idle by itself.
+
+**Row 15 (D3cold) needs a retest.** A KWin developer says its open files do not
+keep the GPU awake and that `nvidia-smi` does (KDE bug 521914, comment 1). The
+GPU's sysfs `power_state` can be read without waking it.
+
+**One driver bug came out of the source check.** WMBD Case (0xED) writes `NPCF.ACBT` and
+`NPCF.DBAC` as well as the tier, so any profile switch overwrote `gpu_boost` and
+`dynamic_boost` in firmware while both nodes went on reporting the old value.
+`set_perf_mode()` now updates both, and both stores take `power_lock`. Verify on
+the laptop, on mains with `power_preset` at `auto`:
+
+```sh
+S=/sys/devices/platform/gigabyte_laptop
+echo 2 | sudo tee $S/perf_mode; echo 0 | sudo tee $S/gpu_boost $S/dynamic_boost
+echo 1 | sudo tee $S/perf_mode; cat $S/gpu_boost $S/dynamic_boost   # expect 1 and 1
+echo 0xE7 | sudo tee $S/debug_method >/dev/null; sudo cat $S/debug_method  # DBAC: expect 0
+echo auto | sudo tee $S/power_preset
+```
+
+### The rest of the laptop, researched 29 Dec 2026
+
+Read from source, firmware history and bug reports. **Nothing here was run on
+the laptop.** Fedora 44 now ships 7.3.11, so the 7.2.11 in the hardware table is
+only what the measurements in this file were taken on.
+
+| Part | Finding | For this driver |
+|---|---|---|
+| Wi-Fi | The chip is not recorded here. Gigabyte's spec says Wi-Fi 6E and its Windows driver number matches Realtek's RTL8852CE, which uses `rtw89`, not `rtw88`. Firmware 0.27.138.1 (linux-firmware 20261124) causes drops and card resets; 0.27.138.3 (20261224, `ac919d5`) stops them by the vendor's description. Confirm the chip with `lspci -nnk`. | nothing |
+| 680M display firmware | amd-gpu-firmware 20260910 leaves the panel dark (RHBZ 2532947). Fixed in 20260916-1, but an old initramfs can still carry it. | nothing |
+| NVIDIA 30 W drops | Not proven. See below. | a test first |
+| `eeepc_wmi` | Cannot bind here; see Hazards. | nothing |
+
+**The 30 W drops: a test before any change.** No fan method in this DSDT
+notifies NVIDIA, so a drop that follows a fan change has to come from the EC.
+`_Q44` passes the EC's own level (`DNLV`) to the GPU as `0xD1`-`0xD5`, and
+NVIDIA's `osapi.c` maps `0xD2` to a reduced power state. The lead is the quiet
+flag `CRAF` (`0x57`), which `low-power`, `quiet` **and `balanced`** all set. It is
+not proven: 60 W was read on `balanced` with silent fans, but at idle, and that
+was the limit rather than the draw. In a game on mains, with `power_preset` at
+`boost`, change only `fan_preset` between `silent` and `normal` and watch
+`power.draw`. A drop only in `silent` confirms it.
+
+**Reported by the owner, 29 Dec 2026, no readings yet:** going to the silent fan
+after performance and boost drops the GPU to about 30 W. That strengthens the
+`CRAF` lead. Fn+F7 and `fan_preset` write only `0x57`, and a power-profile switch
+writes `0x57` and then `0xED`, so `0x57` is the one write both routes share. No
+`0xED` tier is below 50 W on mains. Whether power comes back on `normal` decides
+between the flag and a level the GPU never leaves.
+
+**Found in the driver by reading, not fixed yet:**
+
+- The sysfs `unbind` file is available. Using it clears the driver data while
+  the nodes, hwmon and the WMI handler stay live, so the next read is a NULL
+  dereference. Root only. `suppress_bind_attrs` would close it.
+- `0xED` picks the APU limits from the AC state at the moment of the write, and
+  nothing here sends them again when the charger is plugged in or out.
+- `charge_mode` and `charge_limit` writes do not call `power_supply_changed()`,
+  where the battery property does.
+- `set_perf_mode()` rewrites the same tier on every profile switch.
+- `gpu_boost` misreports while the MUX is on discrete. The firmware skips all of
+  `0x51` when `DPMF` is 2 (row 18), but `gpu_boost_store()` returns success and
+  caches the value. `perf_mode` is not gated and still sets the headroom.
+
+### The NVIDIA crash in MSHybrid — researched 29 Dec 2026
+
+**Reported by the owner; no log has been read yet.** With the MUX on MSHybrid the
+NVIDIA driver fails 5 to 10 minutes after login. Discrete is the workaround in
+use. The same crash around the end of November stopped after the Wi-Fi package
+was rolled back to its early-November version.
+
+| Candidate | Evidence | Log line that points to it |
+|---|---|---|
+| PCIe error handling new in NVIDIA 620 | 615.78.08 registers no PCI error handlers. 620 does, and `nv-reg.h` in 620.85.02 defaults `EnablePCIeErrorRecovery` to 1. On other AMD laptops with RTX 50 GPUs an error that 615 ignored now marks the GPU lost ([1558](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1558), [1560](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1560)). NVIDIA filed bug 7127260. | `PCIe link reported as permanently failed` |
+| Radeon 680M hang on Linux 7.3.10 | Same iGPU, hybrid, hangs 36 s to 2 h after boot; 7.3.8 was stable ([24171](https://github.com/omacom/omarchy/issues/24171)). One report. Arrived 21 Dec, so it cannot be the November crash. 7.3.11 is not covered by the report. | `ring gfx_0.0.0 timeout` |
+| NVIDIA 620.85.02 with an AMD iGPU | Whole-machine lockups, gone after going back to 620.73.04 ([1717](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1717)). One report. | `Watchdog detected hard LOCKUP` |
+
+The log lines are leads, not proof. A hard lockup message names no cause, and it
+can appear together with the ring timeout. Read what comes before the first one.
+
+**The Wi-Fi link is an inference.** In report 1558 the GPU did nothing wrong: a
+device behind a different PCIe port woke up and the GPU's port logged the error.
+RTL8852C firmware 0.27.138.1 (2 Nov, shipped in 20261124) makes the Wi-Fi card
+reset itself. A card resetting on its own port could play the same part, and the
+dates fit. No report shows it, and the rollback may have moved other packages:
+`dnf history` settles that.
+
+`nvidia.NVreg_EnablePCIeErrorRecovery=0` on the kernel command line restores the
+615 behaviour, and two reporters say it works for them. It is not tested here.
+Nothing in this driver causes or fixes any of the three.
+
+### Upstream after `d184209` — audited 28 Dec 2026
+
+`upstream/master` is **`0fe01a8`**, three commits further. None is needed here:
+
+| Commit | Verdict |
+|---|---|
+| `2d9fab5` clear fixed/auto when going to custom | already fixed here in `set_fan_mode()` |
+| `3e96a82` detect fan count before hwmon registration | already here as `gigabyte_laptop_detect_fan_count()` |
+| `0fe01a8` report `pwm_enable` 1 for firmware modes, 2 for custom | not taken: the hwmon ABI gives 1 to manual and 2+ to automatic, which is what this driver reports |
 
 ### What upstream has added since the fork point — audited 15 Nov 2026
 
@@ -3175,8 +3418,16 @@ Install via DKMS, which signs automatically with the already-enrolled key:
   was done back when the hotkey handler was being debugged, because ownership
   of the GUID is what made the absent `GBT0005` notifies a real negative rather
   than a lost race. It is **machine state, not repo state**: nothing in the
-  driver or the packaging installs that file, so a fresh machine needs it
-  written by hand. Worth shipping with the packaging if this ever goes wider.
+  driver or the packaging installs that file.
+
+  **It was never needed for the hotkeys, checked 28 Dec 2026 against the
+  7.2-7.4 source.** `eeepc_wmi` is not a `wmi_driver` and does not bind this
+  device. Loading it runs `asus_wmi_probe()`, which returns `-ENODEV` straight
+  after `ASUS Management GUID not found`, before `asus_wmi_add()` calls
+  `wmi_install_notify_handler()`. This firmware's `_WDG` has no ASUS management
+  GUID, so the module always fails to load here and never holds the event GUID.
+  The blacklist saves one failed load and one log line. Later notes in this file
+  about `eeepc_wmi` winning the device are superseded by this.
 - ~~**Kernel cmdline leftovers, and `acpi_osi=Linux` is now implicated.**~~
   **Removed, and the `acpi_osi` theory was disproven.**
   `acpi_osi=Linux acpi_enforce_resources=lax` were both leftovers from the
@@ -6014,6 +6265,10 @@ shut:
 | `perf_mode` → NPCF → `nvidia-powerd` | daemon cannot initialise; SBIOS withholds the power-limit table |
 | `nvidia-smi -pl` | refused, "not supported in current scope" |
 
+> **True on battery only.** Everything from here to the next heading was written
+> before the mains measurement. On AC, `perf_mode` sets 50/60/70 W and Dynamic
+> Boost arbitrates above it.
+
 **GPU TGP and dynamic boost — "D3" and "D4" in an earlier numbering this file
 never defined — are closed as blocked by firmware, not by this driver.** The WMI
 write lands, the AML executes, the notify arrives; the consumer above us is
@@ -6960,8 +7215,10 @@ run, and it is the only route to the direction question that does not go through
   as a later option if Step 6 needs GiMate traffic captured. Until then, RGB
   work means blind-probing report `0x0B`, where GigaMate's firmware-hang
   warning applies.
-- CPU power management is out of scope. `amd-pstate-epp` with `dynamic_epp` and
-  `prefcore` already works; this driver must not touch it. ~~The gap is GPU TGP
+- CPU power management is out of scope. `amd-pstate-epp` with `prefcore` already
+  works; this driver must not touch it. ~~`dynamic_epp`~~ **The global
+  `dynamic_epp` switch is gone from Linux 7.3**; see "Kernel, NVIDIA and AMD
+  sync check". ~~The gap is GPU TGP
   and fan policy.~~ **Both of those closed**: fan policy shipped as the
   `platform_profile` handler plus the `fan_preset` ring, and ~~GPU TGP is
   firmware-blocked~~ **GPU TGP works on mains through `perf_mode`, 50/60/70 W —

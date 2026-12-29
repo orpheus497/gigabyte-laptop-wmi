@@ -284,8 +284,7 @@ elif (( a2_n <= 1 && ( (n_1 <= 1 && n_0 > 1) || (n_0 <= 1 && n_1 > 1) ) )); then
 else
 	cat <<-'EOF'
 	NO DIRECTION READABLE. Both test settings let the limit wander, so neither
-	pinned it and 0xE7 is not controlling these excursions. amd_pmf is the
-	other candidate, being a second power manager. Record the numbers and do
-	not read a direction out of them.
+	pinned it and 0xE7 is not controlling these excursions. Record the numbers
+	and do not read a direction out of them.
 	EOF
 fi

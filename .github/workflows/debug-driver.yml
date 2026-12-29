@@ -32,18 +32,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - dist: fc45
+            target: fedora-45-x86_64
+            arch: x86_64
+            version: 45
           - dist: fc44
             target: fedora-44-x86_64
             arch: x86_64
             version: 44
-          - dist: fc43
-            target: fedora-43-x86_64
-            arch: x86_64
-            version: 43
-          - dist: fc42
-            target: fedora-42-x86_64
-            arch: x86_64
-            version: 42
     permissions: write-all
 
     steps:
