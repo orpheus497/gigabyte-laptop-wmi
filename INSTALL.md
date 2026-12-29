@@ -43,7 +43,7 @@ sudo dkms install gigabyte-laptop/0.2.0
 `/etc/modules-load.d` entry has to come out of the archive or the installed
 source. Either of these, if you want loading at boot:
 ```
-tar -xzf driver.tar.gz gigabyte-laptop.conf
+tar -xzf driver.tar.gz ./gigabyte-laptop.conf
 sudo install -m 644 gigabyte-laptop.conf /etc/modules-load.d/
 # or, once dkms install has run:
 sudo install -m 644 /usr/src/gigabyte-laptop-<version>/gigabyte-laptop.conf /etc/modules-load.d/
